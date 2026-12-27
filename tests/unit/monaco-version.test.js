@@ -1,23 +1,41 @@
-// The dashboard editor loads Monaco from a CDN, not node_modules (see
-// src/shared/constants/monaco.js). Keep the pinned CDN version, the package.json
-// range and the lockfile in step so a dependency bump changes what users run.
-// (Adapted from upstream: checks package-lock.json rather than the installed
-// copy, since test runs may share a node_modules that predates the bump.)
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { MONACO_VERSION, MONACO_VS_PATH } from "@/shared/constants/monaco.js";
+import { createRequire } from "node:module";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import nextConfig from "../../next.config.mjs";
 
-const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const rootPkg = readJson("../../package.json");
-const lock = readJson("../../package-lock.json");
+const require = createRequire(import.meta.url);
+const loader = vi.hoisted(() => ({ config: vi.fn() }));
+vi.mock("@monaco-editor/react", () => ({ default: () => null, loader }));
+vi.mock("monaco-editor", () => ({ editor: {} }));
 
-describe("Monaco editor version pin", () => {
-  it("matches the monaco-editor version declared and locked in the root package", () => {
-    expect(rootPkg.dependencies["monaco-editor"]).toBe(`^${MONACO_VERSION}`);
-    expect(lock.packages["node_modules/monaco-editor"].version).toBe(MONACO_VERSION);
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("Translator editor dependencies", () => {
+  it("uses the installed Monaco module and local workers without a CDN", async () => {
+    const Worker = vi.fn(function () {});
+    vi.stubGlobal("Worker", Worker);
+    vi.stubGlobal("MonacoEnvironment", undefined);
+    const monaco = await import("monaco-editor");
+    await import("@/app/(dashboard)/dashboard/translator/TranslatorEditor.js");
+    expect(loader.config).toHaveBeenCalledWith({ monaco });
+
+    const { getWorker } = globalThis.MonacoEnvironment;
+    getWorker(null, "json");
+    getWorker(null, "editorWorkerService");
+    expect(Worker.mock.calls.map(([url]) => url.pathname.split("/").pop())).toEqual([
+      "json.worker.js", "editor.worker.js",
+    ]);
   });
 
-  it("loads that exact version's AMD build from jsdelivr", () => {
-    expect(MONACO_VS_PATH).toBe(`https://cdn.jsdelivr.net/npm/monaco-editor@${MONACO_VERSION}/min/vs`);
+  it("replaces Monaco's vendored sanitizer with the patched npm package", () => {
+    const config = nextConfig.webpack({ resolve: { alias: {} } }, { isServer: false });
+    const sanitize = require.resolve("monaco-editor/base/browser/domSanitize.js");
+    const source = readFileSync(sanitize, "utf8");
+    const request = "./dompurify/dompurify.js";
+    expect(source).toContain(request);
+    expect(config.resolve.alias[request + "$"]).toBe("dompurify");
+    expect(createRequire(sanitize).resolve("dompurify")).toBe(require.resolve("dompurify"));
   });
 });
