@@ -1,7 +1,7 @@
 // P0 GOLDEN: lock buildUrl + buildHeaders cho mọi provider trên code CŨ.
 // Sinh snapshot lần đầu (baseline) → sau refactor chạy lại phải khớp y hệt.
 // Mock proxyFetch + uuid-heavy executors KHÔNG cần ở đây vì chỉ gọi buildUrl/buildHeaders (pure).
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { PROVIDERS } from "../../open-sse/config/providers.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { wrapHeaders } from "../../open-sse/identity/wrap.js";
@@ -120,6 +120,24 @@ describe("GOLDEN buildUrl (default executor providers)", () => {
 });
 
 describe("GOLDEN buildHeaders (default executor providers)", () => {
+  // The MiniMax snapshots were recorded in UTC. Keep the real header hook
+  // under test without inheriting the developer's or CI runner's time zone.
+  beforeEach(() => {
+    const offset = vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(0);
+    return () => offset.mockRestore();
+  });
+
+  it.each([[-330, "19800"], [480, "-28800"]])(
+    "MiniMax converts a local offset of %i minutes to signed seconds",
+    (minutes, seconds) => {
+      vi.mocked(Date.prototype.getTimezoneOffset).mockReturnValue(minutes);
+      for (const pid of ["minimax-code", "minimax-code-global"]) {
+        const headers = providerWireHeaders(new DefaultExecutor(pid), pid, OAUTH_CRED, true);
+        expect(headers["X-Mavis-Timezone-Offset"]).toBe(seconds);
+      }
+    },
+  );
+
   for (const pid of providerIds) {
     it(`${pid} → headers (apiKey / oauth)`, () => {
       const ex = new DefaultExecutor(pid);

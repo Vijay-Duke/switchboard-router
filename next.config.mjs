@@ -78,6 +78,9 @@ const nextConfig = {
   webpack: (config, { isServer, nextRuntime }) => {
     // Ignore Node-only modules in browser bundle  
     if (!isServer) {
+      // Monaco ships its own copy of DOMPurify even in the ESM build.
+      // Use the patched npm package when bundling its browser sanitizer.
+      config.resolve.alias["./dompurify/dompurify.js$"] = "dompurify";
       config.resolve.fallback = {
         ...config.resolve.fallback,
         fs: false,

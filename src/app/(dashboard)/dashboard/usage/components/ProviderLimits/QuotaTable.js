@@ -101,14 +101,19 @@ export default function QuotaTable({
     return () => clearInterval(timer);
   }, []);
 
-  const receivedAt = useMemo(() => new Date().toISOString(), [quotas]);
+  // Keep the arrival time stable across clock ticks, including for balances
+  // whose provider didn't supply an observation timestamp.
+  const observedQuotas = useMemo(() => {
+    const receivedAt = new Date().toISOString();
+    return quotas.map((quota) => ({ ...quota, observedAt: quota.observedAt || receivedAt }));
+  }, [quotas]);
   const normalizedQuotas = useMemo(
-    () => quotas.map((quota, index) => ({
+    () => observedQuotas.map((quota, index) => ({
       ...quota,
       index,
-      remaining: getRemainingPercentage({ ...quota, observedAt: quota.observedAt || receivedAt }),
+      remaining: getRemainingPercentage(quota, now),
     })),
-    [quotas, now, receivedAt],
+    [observedQuotas, now],
   );
 
   const sortedQuotas = useMemo(

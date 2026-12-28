@@ -2,6 +2,7 @@
 // @ts-check
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button, Card, Input } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
 
@@ -11,6 +12,7 @@ import { translate } from "@/i18n/runtime";
  * straight to /dashboard.
  */
 export default function LoginPage() {
+  const router = useRouter();
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export default function LoginPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        window.location.href = "/dashboard";
+        router.replace("/dashboard");
         return;
       }
       setError(data.error || translate("Login failed"));

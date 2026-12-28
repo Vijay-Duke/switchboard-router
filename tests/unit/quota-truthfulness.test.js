@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness, h } from "./dashboard-dom-harness.js";
-import { quotaNumber, quotaRemainingPercent } from "../../open-sse/services/usage/quotaValidity.js";
+import { QUOTA_DISPLAY_MAX_AGE_MS, quotaNumber, quotaRemainingPercent } from "../../open-sse/services/usage/quotaValidity.js";
 import { parseQuotaData } from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js";
 import QuotaTable from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/QuotaTable.js";
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: vi.fn() }));
@@ -45,6 +45,17 @@ describe("quota observations remain truthful", () => {
     await act(async () => { vi.advanceTimersByTime(15000); });
     expect(element.textContent).not.toContain("90%");
     expect(element.textContent).toContain("Reset passed; refresh needed");
+  });
+  it("expires untimestamped balances and marks a fresh response available again", async () => {
+    vi.useFakeTimers();
+    const balance = { name: "Credits", kind: "balance", unit: "USD", balance: 12 };
+    const element = await harness.mount(h(QuotaTable, { quotas: [balance] }));
+    expect(element.textContent).toContain("12 USD available");
+    await act(async () => { vi.advanceTimersByTime(QUOTA_DISPLAY_MAX_AGE_MS); });
+    expect(element.textContent).toContain("Observation expired");
+    expect(element.textContent).not.toContain("12 USD available");
+    await harness.rerender(h(QuotaTable, { quotas: [balance] }));
+    expect(element.textContent).toContain("12 USD available");
   });
   it("shows a known credit balance without inventing an allowance or unlimited access", async () => {
     proxyAwareFetch.mockResolvedValueOnce(response({ is_available: true, balance_infos: [{ currency: "USD", total_balance: "30.04" }] }));
