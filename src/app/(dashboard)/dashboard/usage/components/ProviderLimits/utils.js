@@ -300,8 +300,8 @@ export function calculatePercentage(used, total) {
   return value === null ? null : Math.round(value);
 }
 
-export function getRemainingPercentage(quota) {
-  const value = quotaRemainingPercent(quota);
+export function getRemainingPercentage(quota, now = Date.now()) {
+  const value = quotaRemainingPercent(quota, now);
   return value === null ? null : Math.round(value);
 }
 
